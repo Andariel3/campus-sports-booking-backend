@@ -18,8 +18,8 @@ cp .env.example .env
 docker compose up --build
 ```
 
-API-ul porneste pe `http://localhost:8000/api/v1`, iar documentatia Swagger e la
-`http://localhost:8000/docs`.
+API-ul porneste pe `http://localhost:8210/api/v1`, iar documentatia Swagger e la
+`http://localhost:8210/docs`.
 
 Doar baza de date:
 

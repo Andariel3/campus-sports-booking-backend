@@ -17,7 +17,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Base URL from the API contract on Confluence: http://localhost:8000/api/v1
+# Base URL from the API contract on Confluence: http://localhost:8210/api/v1
 api = APIRouter(prefix="/api/v1")
 api.include_router(auth.router)
 api.include_router(users.router)
