@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.deps import AdminUser, CurrentUser
 from app.db.session import get_db
+from app.schemas.lobby import LobbyRead
 from app.schemas.reservation import (
     ApiStatus,
     PaymentUpdate,
@@ -13,7 +14,7 @@ from app.schemas.reservation import (
     ReservationRead,
     reservation_view,
 )
-from app.services import reservation_service
+from app.services import lobby_service, reservation_service
 from app.services.reservation_service import ReservationError
 
 router = APIRouter(prefix="/reservations", tags=["reservations"])
@@ -117,3 +118,48 @@ def mark_no_show(reservation_id: ReservationId, _: AdminUser, db: DbSession):
     except ReservationError as exc:
         raise HTTPException(exc.status_code, exc.message) from None
     return reservation_view(reservation)
+
+
+@router.get(
+    "/{reservationId}/lobby",
+    response_model=LobbyRead,
+    tags=["lobby"],
+    summary="Detalii interval rezervat (organizator, echipa)",
+    description="Vizibil oricarui utilizator autentificat, pentru a se alatura echipei.",
+)
+def get_lobby(reservation_id: ReservationId, user: CurrentUser, db: DbSession):
+    try:
+        return lobby_service.get_lobby(db, user, reservation_id)
+    except ReservationError as exc:
+        raise HTTPException(exc.status_code, exc.message) from None
+
+
+@router.post(
+    "/{reservationId}/participants",
+    response_model=LobbyRead,
+    tags=["lobby"],
+    summary="Alaturare la o rezervare deschisa",
+    description=(
+        "Cand echipa se completeaza rezervarea devine ocupata. Nu intra in limita lunara. "
+        "409 daca echipa e completa sau utilizatorul face deja parte din ea."
+    ),
+)
+def join_lobby(reservation_id: ReservationId, user: CurrentUser, db: DbSession):
+    try:
+        return lobby_service.join(db, user, reservation_id)
+    except ReservationError as exc:
+        raise HTTPException(exc.status_code, exc.message) from None
+
+
+@router.delete(
+    "/{reservationId}/participants",
+    response_model=LobbyRead,
+    tags=["lobby"],
+    summary="Parasire echipa",
+    description="Locul eliberat merge primului din lista de asteptare, daca exista.",
+)
+def leave_lobby(reservation_id: ReservationId, user: CurrentUser, db: DbSession):
+    try:
+        return lobby_service.leave(db, user, reservation_id)
+    except ReservationError as exc:
+        raise HTTPException(exc.status_code, exc.message) from None

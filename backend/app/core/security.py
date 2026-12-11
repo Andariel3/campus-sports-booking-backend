@@ -2,11 +2,13 @@ from datetime import UTC, datetime, timedelta
 
 import jwt
 from pwdlib import PasswordHash
+from pwdlib.hashers.argon2 import Argon2Hasher
+from pwdlib.hashers.bcrypt import BcryptHasher
 
 from app.core.config import get_settings
 
-# PasswordHash.recommended() foloseste argon2
-password_hash = PasswordHash.recommended()
+# argon2 pentru hash-uri noi; bcrypt doar pentru verificarea conturilor din seed (02_seed.sql)
+password_hash = PasswordHash((Argon2Hasher(), BcryptHasher()))
 
 
 def hash_password(password: str) -> str:

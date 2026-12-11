@@ -53,7 +53,10 @@ def get_resource(resource_id: ResourceId, db: DbSession):
     "/{resourceId}/availability",
     response_model=Availability,
     summary="Orarul unei resurse pe o zi",
-    description="Intervale de cate o ora din programul zilei: liber / ocupat / mentenanta.",
+    description=(
+        "Intervale de cate o ora din programul zilei: liber / deschis (cauta coechipieri) / "
+        "ocupat / mentenanta. Intervalele rezervate au reservationId, capacitate si coada."
+    ),
 )
 def get_availability(
     resource_id: ResourceId, db: DbSession, day: Annotated[date, Query(alias="date")]

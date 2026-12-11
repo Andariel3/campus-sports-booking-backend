@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-campus}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Setati POSTGRES_PASSWORD in .env}
     ports:
-      - "5432:5432"
+      - "8232:5432"
     volumes:
       - db_data:/var/lib/postgresql/data
       - ./db/init:/docker-entrypoint-initdb.d:ro
@@ -22,8 +22,10 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-campus}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-campus_sports_booking}
+      JWT_SECRET: ${JWT_SECRET:?Setati JWT_SECRET in .env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:8200","http://localhost:8280"]}
     ports:
-      - "8000:8000"
+      - "8210:8000"
     depends_on:
       db:
         condition: service_healthy
