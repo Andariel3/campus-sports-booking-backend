@@ -87,3 +87,12 @@ def test_expired_block_does_not_count(client: TestClient, make_user, db) -> None
     student.blocked_until = datetime.now(UTC) - timedelta(minutes=1)
     db.commit()
     assert client.get(f"{USERS}/me", headers=headers).json()["blocked"] is False
+
+
+def test_demoted_admin_loses_access_with_same_token(client: TestClient, make_user, db) -> None:
+    # rolul se citeste din baza la fiecare cerere, nu din token
+    admin, headers = make_user(UserRole.ADMINISTRATOR)
+    assert client.get("/api/v1/users", headers=headers).status_code == 200
+    admin.role = UserRole.STUDENT
+    db.commit()
+    assert client.get("/api/v1/users", headers=headers).status_code == 403

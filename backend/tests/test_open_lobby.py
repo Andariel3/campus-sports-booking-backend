@@ -188,3 +188,33 @@ def test_underfilled_lobby_can_be_cancelled_close_to_start(client, db: Session, 
     assert notify_underfilled_lobbies(db) == 0  # o singura notificare per rezervare
     # sub 2 ore pana la start, dar echipa nu s-a umplut: organizatorul poate anula
     assert client.delete(f"{URL}/{lobby.id}", headers=headers).status_code == 200
+
+
+def test_open_lobby_visible_to_other_students(client, court, team):
+    """Organizatorul, locurile libere si "esti deja in echipa" apar in orar si in lista."""
+    rid = create_lobby(client, team[0][1], court, needed=2)["id"]
+    client.post(f"{URL}/{rid}/participants", headers=team[1][1])
+    start = local_slot(2, 10)[0]
+    day = start.astimezone(LOCAL_TZ).date().isoformat()
+    availability = f"/api/v1/resources/{court.id}/availability?date={day}"
+
+    def slot(headers=None) -> dict:
+        slots = client.get(availability, headers=headers).json()["slots"]
+        return next(s for s in slots if datetime.fromisoformat(s["start"]) == start)
+
+    anonymous = slot()
+    assert anonymous["status"] == "deschis"
+    assert anonymous["organizerName"] == "Test S."
+    assert anonymous["spotsRemaining"] == 1
+    assert anonymous["isCurrentUserJoined"] is False
+    assert slot(team[1][1])["isCurrentUserJoined"] is True
+    assert slot(team[2][1])["isCurrentUserJoined"] is False
+
+    feed = client.get("/api/v1/lobbies", headers=team[2][1]).json()
+    assert [(f["reservationId"], f["spotsRemaining"], f["isCurrentUserJoined"]) for f in feed] == [
+        (rid, 1, False)
+    ]
+    # cand echipa se completeaza dispare din lista de meciuri deschise
+    client.post(f"{URL}/{rid}/participants", headers=team[2][1])
+    assert client.get("/api/v1/lobbies").json() == []
+    assert slot()["status"] == "ocupat"

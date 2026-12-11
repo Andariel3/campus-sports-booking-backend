@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy.orm import Session
 
-from app.core.deps import AdminUser
+from app.core.deps import AdminUser, OptionalUser
 from app.db.session import get_db
 from app.models.resource import ResourceType
 from app.schemas.availability import Availability
@@ -59,7 +59,10 @@ def get_resource(resource_id: ResourceId, db: DbSession):
     ),
 )
 def get_availability(
-    resource_id: ResourceId, db: DbSession, day: Annotated[date, Query(alias="date")]
+    resource_id: ResourceId,
+    db: DbSession,
+    user: OptionalUser,
+    day: Annotated[date, Query(alias="date")],
 ):
     try:
         resource = resource_service.get_resource(db, resource_id)
@@ -68,7 +71,7 @@ def get_availability(
     return {
         "resource_id": resource.id,
         "date": day,
-        "slots": availability_service.day_slots(db, resource, day),
+        "slots": availability_service.day_slots(db, resource, day, user.id if user else None),
     }
 
 
