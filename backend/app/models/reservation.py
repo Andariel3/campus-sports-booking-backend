@@ -18,6 +18,7 @@ from sqlalchemy.dialects.postgresql import ExcludeConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.models.lobby import BookingParticipant
 from app.models.resource import Resource
 
 
@@ -26,6 +27,11 @@ class ReservationStatus(StrEnum):
     CONFIRMED = "Confirmed"
     CANCELLED = "Cancelled"
     NO_SHOW = "NoShow"
+    # rezervare deschisa altor studenti (cauta coechipieri); devine Confirmed cand se umple
+    OPEN_LOBBY = "OpenLobby"
+
+
+ACTIVE_STATUSES = (ReservationStatus.CONFIRMED, ReservationStatus.OPEN_LOBBY)
 
 
 class Reservation(Base):
@@ -70,3 +76,18 @@ class Reservation(Base):
     cancelled_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 
     resource: Mapped[Resource] = relationship(lazy="joined")
+    # coechipierii care s-au alaturat unei rezervari deschise (fara organizator)
+    participants: Mapped[list[BookingParticipant]] = relationship(
+        cascade="all, delete-orphan",
+        order_by="BookingParticipant.joined_at",
+        lazy="selectin",
+    )
+
+    @property
+    def capacity(self) -> int | None:
+        return self.max_participants if self.is_open else None
+
+    @property
+    def filled(self) -> int:
+        """Locuri ocupate: organizatorul plus coechipierii."""
+        return 1 + len(self.participants)

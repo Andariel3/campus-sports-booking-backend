@@ -8,11 +8,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.clock import LOCAL_TZ, as_utc, local_datetime, month_bounds, now
-from app.models.reservation import Reservation, ReservationStatus
+from app.models.lobby import Notification, NotificationType
+from app.models.reservation import ACTIVE_STATUSES, Reservation, ReservationStatus
 from app.models.resource import Resource
 from app.models.user import User, UserRole
 from app.schemas.reservation import ApiStatus, PaymentStatus, ReservationCreate, to_utc
-from app.services import availability_service, user_service
+from app.services import availability_service, user_service, waitlist_service
 
 MAX_DAYS_AHEAD = 14
 MAX_PER_MONTH_FOR_STUDENTS = 3
@@ -73,6 +74,11 @@ def create_reservation(db: Session, user: User, data: ReservationCreate) -> Rese
         end_time=end,
         amount=(resource.price_per_hour * hours).quantize(Decimal("0.01")),
     )
+    if data.open_lobby:
+        # organizatorul ocupa un loc, restul sunt coechipierii cautati
+        reservation.is_open = True
+        reservation.max_participants = (data.players_needed or 1) + 1
+        reservation.status = ReservationStatus.OPEN_LOBBY
     db.add(reservation)
     try:
         db.commit()
@@ -104,9 +110,19 @@ def _check_interval(resource: Resource, start, end) -> None:
 def _check_user_can_book(db: Session, user: User, start) -> None:
     if user_service.is_blocked(user):
         raise NotAllowed("Contul este blocat din cauza neprezentarilor")
+    if monthly_limit_reached(db, user, start):
+        raise NotAllowed(f"Ai atins limita de {MAX_PER_MONTH_FOR_STUDENTS} rezervari pe luna")
+
+
+def can_book(db: Session, user: User, start) -> bool:
+    """Aceleasi reguli ca la creare, fara exceptii (pentru promovarea din lista de asteptare)."""
+    return not user_service.is_blocked(user) and not monthly_limit_reached(db, user, start)
+
+
+def monthly_limit_reached(db: Session, user: User, start) -> bool:
     if user.role != UserRole.STUDENT:
         # limita de 3 pe luna e doar pentru studenti (PRD)
-        return
+        return False
     month_start, month_end = month_bounds(start)
     count = db.scalar(
         select(func.count(Reservation.id)).where(
@@ -116,11 +132,12 @@ def _check_user_can_book(db: Session, user: User, start) -> None:
             Reservation.start_time < month_end,
         )
     )
-    if count >= MAX_PER_MONTH_FOR_STUDENTS:
-        raise NotAllowed(f"Ai atins limita de {MAX_PER_MONTH_FOR_STUDENTS} rezervari pe luna")
+    return count >= MAX_PER_MONTH_FOR_STUDENTS
 
 
 CANCEL_DEADLINE = timedelta(hours=2)
+# o rezervare deschisa care nu s-a umplut cu 3 ore inainte poate fi anulata pana la start
+LOBBY_DEADLINE = timedelta(hours=3)
 
 
 def list_reservations(
@@ -158,9 +175,29 @@ def get_reservation(db: Session, user: User, reservation_id: int) -> Reservation
     return reservation
 
 
+def lock_reservation(db: Session, reservation_id: int) -> Reservation | None:
+    """Citeste rezervarea si blocheaza randul pana la commit (SELECT ... FOR UPDATE pe postgres).
+
+    Asa doi studenti nu pot lua simultan ultimul loc, iar anularea si promovarea din lista
+    de asteptare nu se intercaleaza cu un join.
+    """
+    return db.scalar(
+        select(Reservation)
+        .where(Reservation.id == reservation_id)
+        # OF bookings: resursa vine prin LEFT JOIN (lazy="joined") si postgres nu accepta
+        # FOR UPDATE pe partea nullable a unui outer join
+        .with_for_update(of=Reservation)
+        .execution_options(populate_existing=True)
+    )
+
+
 def cancel_reservation(db: Session, user: User, reservation_id: int) -> Reservation:
-    """Rezervarea nu se sterge, trece in Cancelled (ANULATA in API)."""
-    reservation = db.get(Reservation, reservation_id)
+    """Rezervarea nu se sterge, trece in Cancelled (ANULATA in API).
+
+    Intervalul eliberat merge, in aceeasi tranzactie, primului student eligibil din lista
+    de asteptare.
+    """
+    reservation = lock_reservation(db, reservation_id)
     if reservation is None:
         raise NotFound(f"Rezervarea {reservation_id} nu exista")
     is_admin = user.role == UserRole.ADMINISTRATOR
@@ -170,12 +207,30 @@ def cancel_reservation(db: Session, user: User, reservation_id: int) -> Reservat
         raise InvalidInterval("Rezervarea este deja anulata")
     if reservation.status == ReservationStatus.NO_SHOW:
         raise InvalidInterval("Rezervarea a fost marcata ca neprezentare")
-    if not is_admin and as_utc(reservation.start_time) - now() < CANCEL_DEADLINE:
-        raise NotAllowed("Anularea se poate face cu minim 2 ore inainte")
+    starts_in = as_utc(reservation.start_time) - now()
+    underfilled_lobby = (
+        reservation.status == ReservationStatus.OPEN_LOBBY and starts_in > timedelta(0)
+    )
+    if not is_admin and starts_in < CANCEL_DEADLINE:
+        if not (underfilled_lobby and starts_in < LOBBY_DEADLINE):
+            raise NotAllowed("Anularea se poate face cu minim 2 ore inainte")
 
     reservation.status = ReservationStatus.CANCELLED
     reservation.cancelled_at = now()
     reservation.cancelled_by_id = user.id
+    for participant in reservation.participants:
+        db.add(
+            Notification(
+                user_id=participant.user_id,
+                booking_id=reservation.id,
+                type=NotificationType.BOOKING_CANCELLATION,
+            )
+        )
+    db.flush()
+    if as_utc(reservation.start_time) > now():
+        waitlist_service.promote_next(
+            db, reservation.resource_id, reservation.start_time, reservation.end_time
+        )
     db.commit()
     db.refresh(reservation)
     return reservation
@@ -202,7 +257,7 @@ def mark_no_show(db: Session, reservation_id: int) -> Reservation:
     reservation = db.get(Reservation, reservation_id)
     if reservation is None:
         raise NotFound(f"Rezervarea {reservation_id} nu exista")
-    if reservation.status != ReservationStatus.CONFIRMED:
+    if reservation.status not in ACTIVE_STATUSES:
         raise InvalidInterval("Doar o rezervare activa poate fi marcata ca neprezentare")
     if as_utc(reservation.start_time) > now():
         raise InvalidInterval("Rezervarea nu a inceput inca")
@@ -220,7 +275,7 @@ def _status_condition(status: ApiStatus):
         return Reservation.status == ReservationStatus.CANCELLED
     if status == ApiStatus.NEPREZENTARE:
         return Reservation.status == ReservationStatus.NO_SHOW
-    confirmed = Reservation.status == ReservationStatus.CONFIRMED
+    confirmed = Reservation.status.in_(ACTIVE_STATUSES)
     if status == ApiStatus.FINALIZATA:
         return confirmed & (Reservation.end_time <= now())
     return confirmed & (Reservation.end_time > now())
