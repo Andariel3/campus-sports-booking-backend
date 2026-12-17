@@ -115,3 +115,31 @@ def test_missing_resource_and_bad_date(client: TestClient, court) -> None:
     response = client.get(f"/api/v1/resources/{court.id}/availability?date=10-12-2026")
     assert response.status_code == 422
     assert client.get(f"/api/v1/resources/{court.id}/availability").status_code == 422
+
+
+@pytest.fixture
+def football(db: Session) -> Resource:
+    # programul din 02_seed.sql: 0 = duminica, luni-vineri 08-22, sambata 09-18, duminica inchis
+    resource = Resource(name="Teren Fotbal Central", sport_type=SportType(label="fotbal"))
+    resource.schedules = [
+        ResourceSchedule(day_of_week=d, open_time=time(8), close_time=time(22)) for d in range(1, 6)
+    ] + [ResourceSchedule(day_of_week=6, open_time=time(9), close_time=time(18))]
+    db.add(resource)
+    db.commit()
+    return resource
+
+
+@pytest.mark.parametrize(
+    ("day", "slots"),
+    [
+        (date(2026, 12, 21), 14),  # luni
+        (date(2026, 12, 25), 14),  # vineri
+        (date(2026, 12, 19), 9),  # sambata
+        (date(2026, 12, 20), 0),  # duminica
+    ],
+)
+def test_schedule_uses_sunday_as_day_zero(client: TestClient, football, day, slots) -> None:
+    response = client.get(url(football.id, day))
+
+    assert response.status_code == 200
+    assert len(response.json()["slots"]) == slots

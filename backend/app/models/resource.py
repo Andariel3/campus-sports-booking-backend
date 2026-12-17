@@ -80,9 +80,14 @@ class Resource(Base):
         return active[0].close_time if active else None
 
     def schedule_for(self, weekday: int) -> "ResourceSchedule | None":
-        """Programul pentru o zi (0 = luni ... 6 = duminica, ca date.weekday())."""
+        """Programul pentru o zi. weekday vine din date.weekday() (0 = luni ... 6 = duminica).
+
+        In resource_schedules zilele sunt numerotate ca in Postgres si in 02_seed.sql
+        (0 = duminica, 1 = luni ... 6 = sambata), deci trebuie convertit (IP-88).
+        """
+        day_of_week = (weekday + 1) % 7
         for schedule in self.schedules:
-            if schedule.day_of_week == weekday and schedule.is_active:
+            if schedule.day_of_week == day_of_week and schedule.is_active:
                 return schedule
         return None
 
