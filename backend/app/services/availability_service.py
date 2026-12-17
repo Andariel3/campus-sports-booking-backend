@@ -49,7 +49,7 @@ def overlapping_blocks(
 
 def opening_hours(resource: Resource, day: date) -> tuple[datetime, datetime] | None:
     """Ora de deschidere si de inchidere pentru ziua respectiva, in UTC (None daca e inchis)."""
-    schedule = resource.schedule_for(day.weekday())
+    schedule = resource.schedule_for(day)
     if schedule is None:
         return None
     return local_datetime(day, schedule.open_time), local_datetime(day, schedule.close_time)
