@@ -178,3 +178,14 @@ def test_me_for_deleted_user_returns_401(client: TestClient) -> None:
     settings = get_settings()
     token = jwt.encode({"sub": "999"}, settings.jwt_secret, algorithm=settings.jwt_algorithm)
     assert client.get(ME, headers=auth(token)).status_code == 401
+
+
+def test_login_blocked_account_with_wrong_password_returns_401(client: TestClient, db) -> None:
+    # parola gresita nu trebuie sa dezvaluie ca un cont este blocat (403 doar cu parola buna)
+    register(client)
+    user = db.query(User).one()
+    user.blocked_until = datetime.now(UTC) + timedelta(days=3)
+    db.commit()
+
+    response = client.post(LOGIN, data={"username": STUDENT["email"], "password": "gresita-123"})
+    assert response.status_code == 401

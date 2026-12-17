@@ -12,6 +12,7 @@ from app.core.clock import as_utc, local_datetime
 from app.models.maintenance_block import MaintenanceBlock
 from app.models.reservation import Reservation, ReservationStatus
 from app.models.resource import Resource
+from app.models.user import User
 
 SLOT = timedelta(hours=1)
 
@@ -54,7 +55,8 @@ def opening_hours(resource: Resource, day: date) -> tuple[datetime, datetime] | 
     return local_datetime(day, schedule.open_time), local_datetime(day, schedule.close_time)
 
 
-def day_slots(db: Session, resource: Resource, day: date) -> list[dict]:
+def day_slots(db: Session, resource: Resource, day: date, user_id: int | None = None) -> list[dict]:
+    """Intervalele zilei. user_id (optional) completeaza is_current_user_joined."""
     hours = opening_hours(resource, day) if resource.is_active else None
     if hours is None:
         return []
@@ -82,15 +84,36 @@ def day_slots(db: Session, resource: Resource, day: date) -> list[dict]:
             slot["status"] = (
                 "deschis" if reservation.status == ReservationStatus.OPEN_LOBBY else "ocupat"
             )
-            slot["reservation_id"] = reservation.id
-            slot["capacity"] = reservation.capacity
-            slot["filled"] = reservation.filled
+            slot.update(reserved_slot_info(db, reservation, user_id))
             slot["waitlist_count"] = waiting.get(as_utc(reservation.start_time), 0)
         else:
             slot["status"] = "liber"
         slots.append(slot)
         start = end
     return slots
+
+
+def short_name(user: User) -> str:
+    # celorlalti studenti le aratam doar prenumele si initiala, nu numele complet / emailul
+    return f"{user.first_name} {user.last_name[:1]}.".strip()
+
+
+def reserved_slot_info(db: Session, reservation: Reservation, user_id: int | None) -> dict:
+    """Ce vede orice student despre un interval rezervat: organizator, locuri, daca e in echipa."""
+    organizer = db.get(User, reservation.user_id)
+    capacity = reservation.capacity
+    return {
+        "reservation_id": reservation.id,
+        "organizer_name": short_name(organizer) if organizer else None,
+        "capacity": capacity,
+        "filled": reservation.filled,
+        "spots_remaining": max(0, capacity - reservation.filled) if capacity else 0,
+        "is_current_user_joined": user_id is not None
+        and (
+            reservation.user_id == user_id
+            or any(p.user_id == user_id for p in reservation.participants)
+        ),
+    }
 
 
 def _overlaps(items: list, start: datetime, end: datetime) -> bool:

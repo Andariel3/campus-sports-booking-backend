@@ -31,6 +31,18 @@ def get_current_user(
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
+def get_optional_user(
+    token: Annotated[str | None, Depends(oauth2_scheme)],
+    db: Annotated[Session, Depends(get_db)],
+) -> User | None:
+    """Ca get_current_user, dar pentru endpoint-uri publice: fara token (sau invalid) -> None."""
+    user_id = read_user_id(token) if token else None
+    return db.get(User, user_id) if user_id is not None else None
+
+
+OptionalUser = Annotated[User | None, Depends(get_optional_user)]
+
+
 def require_admin(user: CurrentUser) -> User:
     if user.role != UserRole.ADMINISTRATOR:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Nu aveti drepturi pentru aceasta operatie")

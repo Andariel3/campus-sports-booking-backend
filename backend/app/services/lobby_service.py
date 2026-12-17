@@ -1,5 +1,6 @@
 """Rezervari deschise ("caut coechipieri"): detalii, alaturare si plecare."""
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -7,7 +8,7 @@ from app.core.clock import as_utc, now
 from app.models.lobby import BookingParticipant
 from app.models.reservation import ACTIVE_STATUSES, Reservation, ReservationStatus
 from app.models.user import User
-from app.services import user_service, waitlist_service
+from app.services import availability_service, user_service, waitlist_service
 from app.services.reservation_service import (
     InvalidInterval,
     NotAllowed,
@@ -16,10 +17,7 @@ from app.services.reservation_service import (
     lock_reservation,
 )
 
-
-def _short_name(user: User) -> str:
-    # in lista echipei apare doar prenumele si initiala, nu numele complet / emailul
-    return f"{user.first_name} {user.last_name[:1]}.".strip()
+_short_name = availability_service.short_name
 
 
 def _active(reservation: Reservation | None, reservation_id: int) -> Reservation:
@@ -114,3 +112,29 @@ def _update_status(reservation: Reservation) -> None:
         return
     full = reservation.filled >= reservation.max_participants
     reservation.status = ReservationStatus.CONFIRMED if full else ReservationStatus.OPEN_LOBBY
+
+
+def list_open_lobbies(db: Session, user: User | None, resource_id: int | None = None) -> list:
+    """Meciurile viitoare care inca cauta coechipieri, cele mai apropiate primele."""
+    query = (
+        select(Reservation)
+        .where(
+            Reservation.status == ReservationStatus.OPEN_LOBBY,
+            Reservation.start_time > now(),
+        )
+        .order_by(Reservation.start_time)
+    )
+    if resource_id is not None:
+        query = query.where(Reservation.resource_id == resource_id)
+    user_id = user.id if user else None
+    return [
+        {
+            **availability_service.reserved_slot_info(db, r, user_id),
+            "resource_id": r.resource_id,
+            "resource_name": r.resource.name,
+            "sport": r.resource.sport_type.label if r.resource.sport_type else None,
+            "start": as_utc(r.start_time),
+            "end": as_utc(r.end_time),
+        }
+        for r in db.scalars(query)
+    ]
