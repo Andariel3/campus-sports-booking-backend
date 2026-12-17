@@ -82,6 +82,22 @@ class ReservationRead(CamelModel):
     is_open_lobby: bool = False
     capacity: int | None = None
     participants_count: int = 1
+    # rezervare dintr-o serie saptamanala (IP-70)
+    series_id: str | None = None
+
+
+class RecurringReservationCreate(CamelModel):
+    """Acelasi interval, saptamanal, timp de `weeks` saptamani (prima aparitie e start-end)."""
+
+    resource_id: int
+    start: datetime
+    end: datetime
+    weeks: int = Field(ge=2, le=8)
+
+
+class RecurringSeriesRead(CamelModel):
+    series_id: str
+    reservations: list[ReservationRead]
 
 
 def reservation_view(reservation: Reservation) -> dict:
@@ -101,4 +117,5 @@ def reservation_view(reservation: Reservation) -> dict:
         "is_open_lobby": reservation.status == ReservationStatus.OPEN_LOBBY,
         "capacity": reservation.capacity,
         "participants_count": reservation.filled,
+        "series_id": reservation.series_id,
     }
