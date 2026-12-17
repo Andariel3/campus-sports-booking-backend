@@ -31,7 +31,9 @@ INSERT INTO resource_schedules (resource_id, day_of_week, open_time, close_time)
 -- Teren Baschet
 (2, 1, '08:00', '22:00'), (2, 2, '08:00', '22:00'), (2, 3, '08:00', '22:00'), (2, 4, '08:00', '22:00'), (2, 5, '08:00', '22:00'),
 -- Bazin
-(3, 1, '07:00', '21:00'), (3, 2, '07:00', '21:00'), (3, 3, '07:00', '21:00'), (3, 4, '07:00', '21:00'), (3, 5, '07:00', '21:00');
+(3, 1, '07:00', '21:00'), (3, 2, '07:00', '21:00'), (3, 3, '07:00', '21:00'), (3, 4, '07:00', '21:00'), (3, 5, '07:00', '21:00'),
+-- Teren Tenis (IP-80: fara program terenul nu se putea rezerva deloc)
+(4, 1, '08:00', '21:00'), (4, 2, '08:00', '21:00'), (4, 3, '08:00', '21:00'), (4, 4, '08:00', '21:00'), (4, 5, '08:00', '21:00'), (4, 6, '09:00', '18:00');
 
 -- 5. Blocări Mentenanță (Exemplu: Terenul de fotbal e în mentenanță mâine)
 INSERT INTO maintenance_blocks (resource_id, admin_id, start_time, end_time, reason) VALUES
