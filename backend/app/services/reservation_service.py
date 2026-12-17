@@ -91,14 +91,14 @@ def create_reservation(db: Session, user: User, data: ReservationCreate) -> Rese
     return reservation
 
 
-def _check_interval(resource: Resource, start, end) -> None:
+def _check_interval(resource: Resource, start, end, *, check_days_ahead: bool = True) -> None:
     if start >= end:
         raise InvalidInterval("Ora de sfarsit trebuie sa fie dupa ora de inceput")
     if start.minute or start.second or end.minute or end.second:
         raise InvalidInterval("Rezervarile se fac pe ore fixe (de ex. 18:00 - 19:00)")
     if start < now():
         raise InvalidInterval("Nu se poate rezerva in trecut")
-    if start > now() + timedelta(days=MAX_DAYS_AHEAD):
+    if check_days_ahead and start > now() + timedelta(days=MAX_DAYS_AHEAD):
         raise InvalidInterval(f"Se poate rezerva cu maxim {MAX_DAYS_AHEAD} zile inainte")
 
     day = start.astimezone(LOCAL_TZ).date()
@@ -123,8 +123,13 @@ def monthly_limit_reached(db: Session, user: User, start) -> bool:
     if user.role != UserRole.STUDENT:
         # limita de 3 pe luna e doar pentru studenti (PRD)
         return False
+    return monthly_count(db, user, start) >= MAX_PER_MONTH_FOR_STUDENTS
+
+
+def monthly_count(db: Session, user: User, start) -> int:
+    """Rezervarile neanulate ale utilizatorului in luna (ora Romaniei) in care cade start."""
     month_start, month_end = month_bounds(start)
-    count = db.scalar(
+    return db.scalar(
         select(func.count(Reservation.id)).where(
             Reservation.user_id == user.id,
             Reservation.status != ReservationStatus.CANCELLED,
@@ -132,7 +137,6 @@ def monthly_limit_reached(db: Session, user: User, start) -> bool:
             Reservation.start_time < month_end,
         )
     )
-    return count >= MAX_PER_MONTH_FOR_STUDENTS
 
 
 CANCEL_DEADLINE = timedelta(hours=2)

@@ -10,11 +10,13 @@ from app.schemas.lobby import LobbyRead
 from app.schemas.reservation import (
     ApiStatus,
     PaymentUpdate,
+    RecurringReservationCreate,
+    RecurringSeriesRead,
     ReservationCreate,
     ReservationRead,
     reservation_view,
 )
-from app.services import lobby_service, reservation_service
+from app.services import lobby_service, recurring_service, reservation_service
 from app.services.reservation_service import ReservationError
 
 router = APIRouter(prefix="/reservations", tags=["reservations"])
@@ -60,6 +62,44 @@ def create_reservation(data: ReservationCreate, user: CurrentUser, db: DbSession
     except ReservationError as exc:
         raise HTTPException(exc.status_code, exc.message) from None
     return reservation_view(reservation)
+
+
+@router.post(
+    "/recurring",
+    response_model=RecurringSeriesRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Rezervare recurenta saptamanala (2-8 saptamani)",
+    description=(
+        "Prima aparitie respecta toate regulile (inclusiv 14 zile inainte); fiecare aparitie "
+        "e verificata pentru program (400), limita lunara (403) si suprapuneri sau mentenanta "
+        "(409). Seria se creeaza doar daca toate aparitiile sunt valide."
+    ),
+)
+def create_recurring(data: RecurringReservationCreate, user: CurrentUser, db: DbSession):
+    try:
+        reservations = recurring_service.create_series(db, user, data)
+    except ReservationError as exc:
+        raise HTTPException(exc.status_code, exc.message) from None
+    return {
+        "series_id": reservations[0].series_id,
+        "reservations": [reservation_view(r) for r in reservations],
+    }
+
+
+@router.delete(
+    "/series/{seriesId}",
+    response_model=list[ReservationRead],
+    summary="Anularea unei serii recurente",
+    description="Anuleaza aparitiile viitoare care se mai pot anula (minim 2 ore inainte).",
+)
+def cancel_series(
+    series_id: Annotated[str, Path(alias="seriesId")], user: CurrentUser, db: DbSession
+):
+    try:
+        reservations = recurring_service.cancel_series(db, user, series_id)
+    except ReservationError as exc:
+        raise HTTPException(exc.status_code, exc.message) from None
+    return [reservation_view(r) for r in reservations]
 
 
 @router.get("/{reservationId}", response_model=ReservationRead, summary="Detalii rezervare")

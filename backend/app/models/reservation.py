@@ -11,6 +11,7 @@ from sqlalchemy import (
     Index,
     Integer,
     Numeric,
+    String,
     func,
     text,
 )
@@ -74,6 +75,8 @@ class Reservation(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancelled_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # rezervarile create impreuna ca serie saptamanala au acelasi series_id (IP-70)
+    series_id: Mapped[str | None] = mapped_column(String(36), index=True)
 
     resource: Mapped[Resource] = relationship(lazy="joined")
     # coechipierii care s-au alaturat unei rezervari deschise (fara organizator)
