@@ -1,4 +1,4 @@
-from datetime import time
+from datetime import date, time
 from decimal import Decimal
 from enum import StrEnum
 
@@ -79,10 +79,15 @@ class Resource(Base):
         active = [s for s in self.schedules if s.is_active]
         return active[0].close_time if active else None
 
-    def schedule_for(self, weekday: int) -> "ResourceSchedule | None":
-        """Programul pentru o zi (0 = luni ... 6 = duminica, ca date.weekday())."""
+    def schedule_for(self, day: date) -> "ResourceSchedule | None":
+        """Programul pentru o data calendaristica.
+
+        In resource_schedules day_of_week e 0 = duminica, 1 = luni ... 6 = sambata
+        (conventia din db/init/02_seed.sql), nu date.weekday() din Python (0 = luni). IP-88.
+        """
+        day_of_week = day.isoweekday() % 7
         for schedule in self.schedules:
-            if schedule.day_of_week == weekday and schedule.is_active:
+            if schedule.day_of_week == day_of_week and schedule.is_active:
                 return schedule
         return None
 
