@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
+from app.core.security_headers import SecurityHeadersMiddleware
 from app.routers import auth, lobbies, maintenance, reservations, resources, users, waitlist
 
 settings = get_settings()
@@ -10,6 +11,7 @@ settings = get_settings()
 app = FastAPI(title="Campus Sports Booking API", version="0.1.0")
 register_error_handlers(app)
 
+app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,

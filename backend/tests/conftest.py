@@ -9,12 +9,21 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.clock import LOCAL_TZ
+from app.core.rate_limit import login_limiter
 from app.core.security import create_access_token, hash_password
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
 from app.models.resource import Resource, ResourceSchedule, SportType
 from app.models.user import User, UserRole
+
+
+@pytest.fixture(autouse=True)
+def reset_login_limiter() -> Generator[None, None, None]:
+    """Contorul de login-uri esuate e global; fiecare test porneste de la zero."""
+    login_limiter.reset()
+    yield
+    login_limiter.reset()
 
 
 @pytest.fixture
