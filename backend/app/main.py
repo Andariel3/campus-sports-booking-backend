@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.core.security_headers import SecurityHeadersMiddleware
-from app.routers import auth, lobbies, reservations, resources, users, waitlist
+from app.routers import auth, lobbies, maintenance, reservations, resources, users, waitlist
 
 settings = get_settings()
 
@@ -27,6 +27,7 @@ api.include_router(resources.router)
 api.include_router(reservations.router)
 api.include_router(waitlist.router)
 api.include_router(lobbies.router)
+api.include_router(maintenance.router)
 
 
 @api.get("/health", tags=["health"])
