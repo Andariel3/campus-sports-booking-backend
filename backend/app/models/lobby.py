@@ -74,6 +74,9 @@ class NotificationType(StrEnum):
     BOOKING_CANCELLATION = "BookingCancellation"
     WAITLIST_SLOT_FREE = "WaitlistSlotFree"
     LOBBY_UNDERFILLED = "LobbyUnderfilled"
+    # IP-62 / IP-18
+    BOOKING_REMINDER = "BookingReminder"
+    NO_SHOW_RECORDED = "NoShowRecorded"
 
 
 class Notification(Base):
