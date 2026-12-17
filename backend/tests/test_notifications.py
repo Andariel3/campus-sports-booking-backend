@@ -122,6 +122,32 @@ def test_send_pending_marks_sent_and_retries_failures(
     assert sent == {ok_user.id: True, bad_user.id: False}
 
 
+def test_notifications_for_finished_bookings_are_not_emailed(
+    make_user, court, db, monkeypatch
+) -> None:
+    user, _ = make_user(UserRole.STUDENT)
+    past = Reservation(
+        user_id=user.id,
+        resource_id=court.id,
+        start_time=now() - timedelta(days=2, hours=1),
+        end_time=now() - timedelta(days=2),
+        amount=Decimal("40"),
+    )
+    db.add(past)
+    db.flush()
+    db.add(
+        Notification(
+            user_id=user.id, booking_id=past.id, type=NotificationType.BOOKING_CONFIRMATION
+        )
+    )
+    db.commit()
+    monkeypatch.setattr(send_notifications, "send_email", pytest.fail)
+
+    assert send_notifications.send_pending(db) == 0
+    db.expire_all()
+    assert db.query(Notification).one().is_sent is True
+
+
 @pytest.mark.parametrize("kind", list(NotificationType))
 def test_every_notification_type_has_a_template(make_user, court, db, kind) -> None:
     user, _ = make_user(UserRole.STUDENT)

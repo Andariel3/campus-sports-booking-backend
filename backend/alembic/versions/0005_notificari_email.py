@@ -1,5 +1,8 @@
 """Notificari pe email (IP-18, IP-62): tipurile BookingReminder si NoShowRecorded.
 
+Notificarile create inainte de trimiterea pe email se marcheaza trimise, ca primul ciclu
+al schedulerului sa nu trimita emailuri vechi.
+
 Revision ID: 0005
 Revises: 0004
 Create Date: 2026-12-17
@@ -23,6 +26,9 @@ def upgrade() -> None:
                 "ALTER TYPE notification_type_enum ADD VALUE IF NOT EXISTS 'BookingReminder'"
             )
             op.execute("ALTER TYPE notification_type_enum ADD VALUE IF NOT EXISTS 'NoShowRecorded'")
+    op.execute(
+        "UPDATE notifications SET is_sent = TRUE, sent_at = CURRENT_TIMESTAMP WHERE is_sent = FALSE"
+    )
 
 
 def downgrade() -> None:

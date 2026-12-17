@@ -10,7 +10,7 @@ import logging
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.clock import now
+from app.core.clock import as_utc, now
 from app.core.config import get_settings
 from app.models.lobby import Notification
 from app.models.reservation import Reservation
@@ -37,6 +37,10 @@ def send_pending(db: Session, batch_size: int = BATCH_SIZE) -> int:
         reservation = (
             db.get(Reservation, notification.booking_id) if notification.booking_id else None
         )
+        if reservation is not None and as_utc(reservation.end_time) <= now():
+            # rezervarea s-a terminat: emailul nu mai e util (ex. scheduler oprit o perioada)
+            notification.is_sent = True
+            continue
         subject, body = render(notification, user, reservation, settings.app_url)
         try:
             send_email(user.email, subject, body, settings)
