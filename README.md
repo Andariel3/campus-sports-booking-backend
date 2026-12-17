@@ -27,6 +27,22 @@ Doar baza de date:
 docker compose up -d db
 ```
 
+## Instalare la beneficiar (fara date de test)
+
+`db/init/02_seed.sql` are conturi si rezervari de test. Pentru instalarea reala baza se
+porneste doar cu sporturile, terenurile si programul lor (`db/productie/02_date_initiale.sql`):
+
+```bash
+cp .env.example .env
+# in .env: parola pentru Postgres, JWT_SECRET generat si
+# DB_SEED_FILE=./db/productie/02_date_initiale.sql
+docker compose up --build -d
+docker compose exec backend python -m app.scripts.create_admin admin@usm.ro "parola-lunga" Ion Popescu
+```
+
+Datele initiale se incarca doar cand volumul bazei e gol (prima pornire). Pasii completi
+sunt in manualul de utilizare din Confluence.
+
 ## Pornire locala (fara Docker pentru backend)
 
 ```bash
