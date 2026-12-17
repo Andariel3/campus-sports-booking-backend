@@ -19,6 +19,11 @@ def verify_password(password: str, hashed: str) -> bool:
     return password_hash.verify(password, hashed)
 
 
+def verify_and_update_password(password: str, hashed: str) -> tuple[bool, str | None]:
+    """Verifica parola; daca hash-ul e vechi (bcrypt din seed) intoarce si hash-ul Argon2 nou."""
+    return password_hash.verify_and_update(password, hashed)
+
+
 def create_access_token(user_id: int) -> str:
     settings = get_settings()
     expires = datetime.now(UTC) + timedelta(minutes=settings.access_token_minutes)
