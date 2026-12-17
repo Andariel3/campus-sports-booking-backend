@@ -26,6 +26,13 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_minutes: int = 60
 
+    # pool-ul de conexiuni PostgreSQL (IP-78). Endpoint-urile sincrone ruleaza in threadpool-ul
+    # FastAPI (40 de fire), deci pool-ul trebuie sa le poata servi pe toate fara sa astepte 30 s.
+    db_pool_size: int = 20
+    db_max_overflow: int = 20
+    db_pool_timeout: int = 10
+    db_pool_recycle: int = 1800
+
 
 @lru_cache
 def get_settings() -> Settings:

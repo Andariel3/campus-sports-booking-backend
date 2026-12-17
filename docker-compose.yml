@@ -10,7 +10,9 @@ services:
       - "8232:5432"
     volumes:
       - db_data:/var/lib/postgresql/data
-      - ./db/init:/docker-entrypoint-initdb.d:ro
+      # schema + date. Implicit datele de test; la beneficiar DB_SEED_FILE=./db/productie/02_date_initiale.sql
+      - ./db/init/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ${DB_SEED_FILE:-./db/init/02_seed.sql}:/docker-entrypoint-initdb.d/02_seed.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
