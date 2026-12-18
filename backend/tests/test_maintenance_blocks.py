@@ -5,7 +5,14 @@ from datetime import datetime
 from fastapi.testclient import TestClient
 
 from app.core.clock import LOCAL_TZ
-from app.models import MaintenanceBlock, UserRole
+from app.models import (
+    MaintenanceBlock,
+    Notification,
+    NotificationType,
+    Reservation,
+    ReservationStatus,
+    UserRole,
+)
 from tests.conftest import local_slot
 
 URL = "/api/v1/maintenance-blocks"
@@ -82,20 +89,32 @@ def test_overlapping_block_is_rejected(client: TestClient, make_user, court) -> 
     assert response.status_code == 409
 
 
-def test_interval_with_active_reservation_is_rejected(client: TestClient, make_user, court) -> None:
+def test_block_cancels_reservations_and_notifies(client: TestClient, make_user, court, db) -> None:
     _, admin = make_user(UserRole.ADMINISTRATOR)
-    _, student = make_user(UserRole.STUDENT)
+    student, student_headers = make_user(UserRole.STUDENT)
     start, end = local_slot(3, 18)
-    client.post(
-        "/api/v1/reservations",
-        json={"resourceId": court.id, "start": start.isoformat(), "end": end.isoformat()},
-        headers=student,
-    )
+    other_start, other_end = local_slot(3, 20)
+    for slot_start, slot_end in ((start, end), (other_start, other_end)):
+        client.post(
+            "/api/v1/reservations",
+            json={
+                "resourceId": court.id,
+                "start": slot_start.isoformat(),
+                "end": slot_end.isoformat(),
+            },
+            headers=student_headers,
+        )
 
     response = client.post(URL, json=body(court.id, start, end), headers=admin)
 
-    assert response.status_code == 409
-    assert "rezervari active" in response.json()["detail"]
+    assert response.status_code == 201
+    assert response.json()["cancelledReservations"] == 1
+    statuses = {r.start_time.hour: r.status for r in db.query(Reservation).all()}
+    assert sorted(statuses.values()) == [ReservationStatus.CANCELLED, ReservationStatus.CONFIRMED]
+    notified = db.query(Notification).filter_by(
+        user_id=student.id, type=NotificationType.MAINTENANCE_CANCELLATION
+    )
+    assert notified.count() == 1
 
 
 def test_invalid_intervals(client: TestClient, make_user, court) -> None:

@@ -1,14 +1,17 @@
 """Blocarea unor intervale pentru mentenanta (IP-79).
 
 Rezervarile si orarul (availability) tin deja cont de tabela maintenance_blocks;
-aici sunt doar operatiile adminului: listare, adaugare, stergere.
+aici sunt doar operatiile adminului: listare, adaugare, stergere. Rezervarile care cad in
+intervalul blocat se anuleaza automat si fiecare participant primeste o notificare (email).
 """
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.clock import now
+from app.core.clock import as_utc, now
+from app.models.lobby import Notification, NotificationType
 from app.models.maintenance_block import MaintenanceBlock
+from app.models.reservation import Reservation, ReservationStatus
 from app.models.resource import Resource
 from app.models.user import User
 from app.schemas.maintenance import MaintenanceBlockCreate, MaintenanceBlockRead, block_view
@@ -41,12 +44,6 @@ def create_block(db: Session, admin: User, data: MaintenanceBlockCreate) -> Main
         raise InvalidInterval("Nu se poate bloca un interval din trecut")
     if overlapping_blocks(db, resource.id, start, end):
         raise SlotTaken("Intervalul se suprapune cu o alta blocare de mentenanta")
-    reservations = overlapping_reservations(db, resource.id, start, end)
-    if reservations:
-        # adminul anuleaza intai rezervarile (si anunta studentii), apoi blocheaza intervalul
-        raise SlotTaken(
-            f"In interval exista {len(reservations)} rezervari active; anulati-le mai intai"
-        )
 
     block = MaintenanceBlock(
         resource_id=resource.id,
@@ -56,8 +53,31 @@ def create_block(db: Session, admin: User, data: MaintenanceBlockCreate) -> Main
         reason=(data.reason or "").strip() or None,
     )
     db.add(block)
+    cancelled = [
+        _cancel_for_maintenance(db, admin, reservation)
+        for reservation in overlapping_reservations(db, resource.id, start, end)
+        if as_utc(reservation.end_time) > now()
+    ]
     db.commit()
-    return block_view(block, resource.name)
+    view = block_view(block, resource.name)
+    view.cancelled_reservations = len(cancelled)
+    return view
+
+
+def _cancel_for_maintenance(db: Session, admin: User, reservation: Reservation) -> Reservation:
+    reservation.status = ReservationStatus.CANCELLED
+    reservation.cancelled_at = now()
+    reservation.cancelled_by_id = admin.id
+    people = {reservation.user_id} | {p.user_id for p in reservation.participants}
+    for user_id in sorted(people):
+        db.add(
+            Notification(
+                user_id=user_id,
+                booking_id=reservation.id,
+                type=NotificationType.MAINTENANCE_CANCELLATION,
+            )
+        )
+    return reservation
 
 
 def delete_block(db: Session, block_id: int) -> None:

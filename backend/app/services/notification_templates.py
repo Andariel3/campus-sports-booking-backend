@@ -46,6 +46,11 @@ def render(
             f"Rezervarea deschisa la {name} pe {when} nu are inca toti coechipierii.\n"
             "O poti anula fara penalizare pana la ora de inceput.",
         ),
+        NotificationType.MAINTENANCE_CANCELLATION: (
+            f"Rezervare anulata pentru mentenanta: {name}, {when}",
+            f"{name} este inchis pentru mentenanta in intervalul {when}, asa ca rezervarea "
+            "ta a fost anulata. Poti alege alt interval din aplicatie.",
+        ),
         NotificationType.NO_SHOW_RECORDED: (
             f"Neprezentare inregistrata: {name}, {when}",
             f"Administratorul a marcat neprezentarea ta la {name} pe {when}.\n"
