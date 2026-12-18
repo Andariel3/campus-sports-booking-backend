@@ -43,7 +43,23 @@ docker compose exec backend python -m app.scripts.create_admin admin@usm.ro "par
 Datele initiale se incarca doar cand volumul bazei e gol (prima pornire). Pasii completi
 sunt in manualul de utilizare din Confluence.
 
-## Pornire locala (fara Docker pentru backend)
+## Pornire locala (fara Docker)
+
+Fara Docker, tabelele nu se creeaza singure: `alembic upgrade head` doar aplica
+modificarile peste schema din `db/init/01_schema.sql`, deci schema trebuie rulata inainte,
+o singura data. Pe un PostgreSQL 16 instalat local:
+
+```bash
+sudo -u postgres psql -c "CREATE USER campus WITH PASSWORD 'parola-aleasa';"
+sudo -u postgres psql -c "CREATE DATABASE campus_sports_booking OWNER campus;"
+# tabelele (pasul care lipsea)
+psql -U campus -h localhost -d campus_sports_booking -f db/init/01_schema.sql
+# datele: la beneficiar db/productie/02_date_initiale.sql, pentru dezvoltare db/init/02_seed.sql
+psql -U campus -h localhost -d campus_sports_booking -f db/productie/02_date_initiale.sql
+```
+
+In `backend/.env`, `DATABASE_URL` trebuie sa indice baza de mai sus (port 5432 la o
+instalare locala, nu 8232 ca in Docker). Apoi:
 
 ```bash
 cd backend
