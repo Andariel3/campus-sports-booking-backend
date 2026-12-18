@@ -138,7 +138,7 @@ def promote_next(
 ) -> Reservation | None:
     """IP-65: intervalul s-a eliberat, primul student eligibil din coada primeste rezervarea.
 
-    Cei care nu mai pot rezerva (cont blocat sau limita lunara atinsa) trec in Expired.
+    Cei care nu mai pot rezerva (cont blocat sau limita de rezervari active atinsa) trec in Expired.
     Nu face commit: ruleaza in tranzactia anularii.
     """
     resource = db.get(Resource, resource_id)

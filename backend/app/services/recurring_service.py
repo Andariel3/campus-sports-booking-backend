@@ -10,7 +10,6 @@ Reguli:
 """
 
 import uuid
-from collections import Counter
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -18,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.clock import LOCAL_TZ, as_utc, month_bounds, now
+from app.core.clock import LOCAL_TZ, as_utc, now
 from app.models.lobby import Notification, NotificationType
 from app.models.reservation import ACTIVE_STATUSES, Reservation
 from app.models.resource import Resource
@@ -27,7 +26,7 @@ from app.schemas.reservation import RecurringReservationCreate, to_utc
 from app.services import availability_service, reservation_service, user_service
 from app.services.reservation_service import (
     CANCEL_DEADLINE,
-    MAX_PER_MONTH_FOR_STUDENTS,
+    MAX_ACTIVE_FOR_STUDENTS,
     InvalidInterval,
     NotAllowed,
     NotFound,
@@ -59,12 +58,14 @@ def create_series(db: Session, user: User, data: RecurringReservationCreate) -> 
         raise InvalidInterval("Resursa nu se mai poate rezerva")
 
     slots = occurrences(to_utc(data.start), to_utc(data.end), data.weeks)
-    reservation_service._check_interval(resource, *slots[0])
+    reservation_service._check_interval(
+        resource, *slots[0], max_days=reservation_service.max_days_ahead(user)
+    )
 
     outside_schedule = []
     for start, end in slots[1:]:
         try:
-            reservation_service._check_interval(resource, start, end, check_days_ahead=False)
+            reservation_service._check_interval(resource, start, end, max_days=None)
         except InvalidInterval:
             outside_schedule.append(_day(start))
     if outside_schedule:
@@ -75,7 +76,7 @@ def create_series(db: Session, user: User, data: RecurringReservationCreate) -> 
     db.scalar(select(User).where(User.id == user.id).with_for_update())
     if user_service.is_blocked(user):
         raise NotAllowed("Contul este blocat din cauza neprezentarilor")
-    _check_monthly_limit(db, user, slots)
+    _check_active_limit(db, user, slots)
 
     busy = [
         _day(start)
@@ -120,20 +121,12 @@ def create_series(db: Session, user: User, data: RecurringReservationCreate) -> 
     return reservations
 
 
-def _check_monthly_limit(db: Session, user: User, slots: list[tuple[datetime, datetime]]) -> None:
+def _check_active_limit(db: Session, user: User, slots: list[tuple[datetime, datetime]]) -> None:
     if user.role != UserRole.STUDENT:
         return
-    new_per_month = Counter(month_bounds(start)[0] for start, _ in slots)
-    over = [
-        month_start.astimezone(LOCAL_TZ).strftime("%m.%Y")
-        for month_start, new in new_per_month.items()
-        if reservation_service.monthly_count(db, user, month_start) + new
-        > MAX_PER_MONTH_FOR_STUDENTS
-    ]
-    if over:
+    if reservation_service.active_count(db, user) + len(slots) > MAX_ACTIVE_FOR_STUDENTS:
         raise NotAllowed(
-            f"Seria depaseste limita de {MAX_PER_MONTH_FOR_STUDENTS} rezervari pe luna in: "
-            + ", ".join(over)
+            f"Seria depaseste limita de {MAX_ACTIVE_FOR_STUDENTS} rezervari active pentru studenti"
         )
 
 
