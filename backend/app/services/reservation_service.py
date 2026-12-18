@@ -15,8 +15,15 @@ from app.models.user import User, UserRole
 from app.schemas.reservation import ApiStatus, PaymentStatus, ReservationCreate, to_utc
 from app.services import availability_service, user_service, waitlist_service
 
-MAX_DAYS_AHEAD = 14
-MAX_PER_MONTH_FOR_STUDENTS = 3
+# cerintele beneficiarului: cadrele didactice rezerva cu pana la 14 zile inainte,
+# studentii cu 7; un student are cel mult 3 rezervari active (viitoare, neanulate)
+MAX_DAYS_AHEAD_STUDENT = 7
+MAX_DAYS_AHEAD_STAFF = 14
+MAX_ACTIVE_FOR_STUDENTS = 3
+
+
+def max_days_ahead(user: User) -> int:
+    return MAX_DAYS_AHEAD_STUDENT if user.role == UserRole.STUDENT else MAX_DAYS_AHEAD_STAFF
 
 
 class ReservationError(Exception):
@@ -54,7 +61,7 @@ def create_reservation(db: Session, user: User, data: ReservationCreate) -> Rese
     if not resource.is_active:
         raise InvalidInterval("Resursa nu se mai poate rezerva")
 
-    _check_interval(resource, start, end)
+    _check_interval(resource, start, end, max_days=max_days_ahead(user))
 
     # blocam randul utilizatorului pana la commit, ca doua cereri simultane ale aceluiasi
     # student sa nu treaca amandoua de limita de 3 (pe postgres; sqlite ignora)
@@ -99,15 +106,17 @@ def create_reservation(db: Session, user: User, data: ReservationCreate) -> Rese
     return reservation
 
 
-def _check_interval(resource: Resource, start, end, *, check_days_ahead: bool = True) -> None:
+def _check_interval(
+    resource: Resource, start, end, *, max_days: int | None = MAX_DAYS_AHEAD_STAFF
+) -> None:
     if start >= end:
         raise InvalidInterval("Ora de sfarsit trebuie sa fie dupa ora de inceput")
     if start.minute or start.second or end.minute or end.second:
         raise InvalidInterval("Rezervarile se fac pe ore fixe (de ex. 18:00 - 19:00)")
     if start < now():
         raise InvalidInterval("Nu se poate rezerva in trecut")
-    if check_days_ahead and start > now() + timedelta(days=MAX_DAYS_AHEAD):
-        raise InvalidInterval(f"Se poate rezerva cu maxim {MAX_DAYS_AHEAD} zile inainte")
+    if max_days is not None and start > now() + timedelta(days=max_days):
+        raise InvalidInterval(f"Se poate rezerva cu maxim {max_days} zile inainte")
 
     day = start.astimezone(LOCAL_TZ).date()
     hours = availability_service.opening_hours(resource, day)
@@ -118,20 +127,31 @@ def _check_interval(resource: Resource, start, end, *, check_days_ahead: bool = 
 def _check_user_can_book(db: Session, user: User, start) -> None:
     if user_service.is_blocked(user):
         raise NotAllowed("Contul este blocat din cauza neprezentarilor")
-    if monthly_limit_reached(db, user, start):
-        raise NotAllowed(f"Ai atins limita de {MAX_PER_MONTH_FOR_STUDENTS} rezervari pe luna")
+    if active_limit_reached(db, user):
+        raise NotAllowed(f"Ai deja {MAX_ACTIVE_FOR_STUDENTS} rezervari active")
 
 
 def can_book(db: Session, user: User, start) -> bool:
     """Aceleasi reguli ca la creare, fara exceptii (pentru promovarea din lista de asteptare)."""
-    return not user_service.is_blocked(user) and not monthly_limit_reached(db, user, start)
+    return not user_service.is_blocked(user) and not active_limit_reached(db, user)
 
 
-def monthly_limit_reached(db: Session, user: User, start) -> bool:
+def active_limit_reached(db: Session, user: User) -> bool:
     if user.role != UserRole.STUDENT:
-        # limita de 3 pe luna e doar pentru studenti (PRD)
+        # limita de 3 rezervari active e doar pentru studenti
         return False
-    return monthly_count(db, user, start) >= MAX_PER_MONTH_FOR_STUDENTS
+    return active_count(db, user) >= MAX_ACTIVE_FOR_STUDENTS
+
+
+def active_count(db: Session, user: User) -> int:
+    """Rezervarile proprii care nu s-au terminat inca si nu sunt anulate."""
+    return db.scalar(
+        select(func.count(Reservation.id)).where(
+            Reservation.user_id == user.id,
+            Reservation.status.in_(ACTIVE_STATUSES),
+            Reservation.end_time > now(),
+        )
+    )
 
 
 def monthly_count(db: Session, user: User, start) -> int:

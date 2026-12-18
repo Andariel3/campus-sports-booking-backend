@@ -30,6 +30,8 @@ class MaintenanceBlockRead(CamelModel):
     start: datetime
     end: datetime
     reason: str | None
+    # cate rezervari au fost anulate automat la crearea blocarii
+    cancelled_reservations: int = 0
 
 
 def block_view(block: MaintenanceBlock, resource_name: str) -> MaintenanceBlockRead:

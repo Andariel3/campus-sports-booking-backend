@@ -50,7 +50,7 @@ def test_first_occurrence_must_respect_14_days(client: TestClient, make_user, co
 
 
 def test_conflict_in_one_week_creates_nothing(client: TestClient, make_user, court, db) -> None:
-    other, other_headers = make_user(UserRole.STUDENT)
+    other, other_headers = make_user(UserRole.PROFESSOR, email="alt.prof@usm.ro")
     _, headers = make_user(UserRole.PROFESSOR, email="prof@usm.ro")
     start, end = local_slot(2, 18)
     taken_start, taken_end = local_slot(9, 18)
@@ -71,13 +71,13 @@ def test_conflict_in_one_week_creates_nothing(client: TestClient, make_user, cou
     assert db.query(Reservation).count() == 1
 
 
-def test_student_monthly_limit_counts_every_occurrence(
+def test_student_active_limit_counts_every_occurrence(
     client: TestClient, make_user, court, db
 ) -> None:
     student, headers = make_user(UserRole.STUDENT)
     start, end = local_slot(2, 18)
-    # 3 rezervari deja facute in luna primei aparitii (la alte ore)
-    for hour in (9, 10, 11):
+    # 2 rezervari active deja facute: seria de 2 ar ajunge la 4
+    for hour in (9, 10):
         day = start.astimezone(LOCAL_TZ).replace(hour=hour)
         db.add(
             Reservation(

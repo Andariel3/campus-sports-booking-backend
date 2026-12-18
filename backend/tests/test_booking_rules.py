@@ -46,10 +46,10 @@ def add_existing(
     return reservation
 
 
-# --- maxim 3 rezervari pe luna pentru studenti ---
+# --- maxim 3 rezervari active pentru studenti ---
 
 
-def test_fourth_reservation_in_a_month_is_refused_for_student(
+def test_fourth_active_reservation_is_refused_for_student(
     client: TestClient, make_user, court
 ) -> None:
     _, headers = make_user(UserRole.STUDENT)
@@ -60,7 +60,26 @@ def test_fourth_reservation_in_a_month_is_refused_for_student(
     response = book(client, headers, court.id, local_slot(3, 13))
 
     assert response.status_code == 403
-    assert response.json() == {"detail": "Ai atins limita de 3 rezervari pe luna"}
+    assert response.json() == {"detail": "Ai deja 3 rezervari active"}
+
+
+def test_past_reservations_do_not_count_for_the_limit(
+    client: TestClient, make_user, court, db
+) -> None:
+    student, headers = make_user(UserRole.STUDENT)
+    for hour in (10, 11, 12):
+        add_existing(db, student, court.id, local_slot(-1, hour))
+
+    assert book(client, headers, court.id, local_slot(3, 10)).status_code == 201
+
+
+def test_no_show_does_not_count_as_active(client: TestClient, make_user, court, db) -> None:
+    student, headers = make_user(UserRole.STUDENT)
+    add_existing(db, student, court.id, local_slot(3, 10), ReservationStatus.NO_SHOW)
+    for hour in (11, 12):
+        assert book(client, headers, court.id, local_slot(3, hour)).status_code == 201
+
+    assert book(client, headers, court.id, local_slot(3, 13)).status_code == 201
 
 
 def test_cancelled_reservations_do_not_count_for_the_limit(
@@ -74,7 +93,7 @@ def test_cancelled_reservations_do_not_count_for_the_limit(
     assert book(client, headers, court.id, local_slot(3, 13)).status_code == 201
 
 
-def test_professor_has_no_monthly_limit(client: TestClient, make_user, court) -> None:
+def test_professor_has_no_active_limit(client: TestClient, make_user, court) -> None:
     _, headers = make_user(UserRole.PROFESSOR, email="maria.ionescu@usm.ro")
     for hour in (10, 11, 12, 13):
         assert book(client, headers, court.id, local_slot(3, hour)).status_code == 201
@@ -89,21 +108,35 @@ def test_limit_is_per_student(client: TestClient, make_user, court) -> None:
     assert book(client, second, court.id, local_slot(3, 13)).status_code == 201
 
 
-# --- maxim 14 zile inainte ---
+# --- cat de departe in viitor: 7 zile studenti, 14 zile cadre didactice ---
 
 
-def test_reservation_15_days_ahead_is_refused(client: TestClient, make_user, court) -> None:
+def test_student_cannot_book_8_days_ahead(client: TestClient, make_user, court) -> None:
     _, headers = make_user(UserRole.STUDENT)
+
+    response = book(client, headers, court.id, local_slot(8, 10))
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Se poate rezerva cu maxim 7 zile inainte"}
+
+
+def test_student_can_book_6_days_ahead(client: TestClient, make_user, court) -> None:
+    _, headers = make_user(UserRole.STUDENT)
+    assert book(client, headers, court.id, local_slot(6, 10)).status_code == 201
+
+
+def test_professor_can_book_13_days_ahead(client: TestClient, make_user, court) -> None:
+    _, headers = make_user(UserRole.PROFESSOR, email="maria.ionescu@usm.ro")
+    assert book(client, headers, court.id, local_slot(13, 10)).status_code == 201
+
+
+def test_professor_cannot_book_15_days_ahead(client: TestClient, make_user, court) -> None:
+    _, headers = make_user(UserRole.PROFESSOR, email="maria.ionescu@usm.ro")
 
     response = book(client, headers, court.id, local_slot(15, 10))
 
     assert response.status_code == 400
     assert response.json() == {"detail": "Se poate rezerva cu maxim 14 zile inainte"}
-
-
-def test_reservation_13_days_ahead_is_allowed(client: TestClient, make_user, court) -> None:
-    _, headers = make_user(UserRole.STUDENT)
-    assert book(client, headers, court.id, local_slot(13, 10)).status_code == 201
 
 
 # --- fara suprapuneri ---

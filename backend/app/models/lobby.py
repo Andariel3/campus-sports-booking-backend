@@ -77,6 +77,8 @@ class NotificationType(StrEnum):
     # IP-62 / IP-18
     BOOKING_REMINDER = "BookingReminder"
     NO_SHOW_RECORDED = "NoShowRecorded"
+    # rezervare anulata pentru ca baza a fost blocata pentru mentenanta
+    MAINTENANCE_CANCELLATION = "MaintenanceCancellation"
 
 
 class Notification(Base):
