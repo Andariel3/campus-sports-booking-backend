@@ -81,6 +81,14 @@ def create_reservation(db: Session, user: User, data: ReservationCreate) -> Rese
         reservation.status = ReservationStatus.OPEN_LOBBY
     db.add(reservation)
     try:
+        db.flush()
+        db.add(
+            Notification(
+                user_id=user.id,
+                booking_id=reservation.id,
+                type=NotificationType.BOOKING_CONFIRMATION,
+            )
+        )
         db.commit()
     except IntegrityError:
         # constrangerea prevent_overlapping_bookings din postgres: cineva a rezervat
@@ -222,6 +230,15 @@ def cancel_reservation(db: Session, user: User, reservation_id: int) -> Reservat
     reservation.status = ReservationStatus.CANCELLED
     reservation.cancelled_at = now()
     reservation.cancelled_by_id = user.id
+    if user.id != reservation.user_id:
+        # anulata de admin: organizatorul afla pe email (IP-18)
+        db.add(
+            Notification(
+                user_id=reservation.user_id,
+                booking_id=reservation.id,
+                type=NotificationType.BOOKING_CANCELLATION,
+            )
+        )
     for participant in reservation.participants:
         db.add(
             Notification(
@@ -267,6 +284,13 @@ def mark_no_show(db: Session, reservation_id: int) -> Reservation:
         raise InvalidInterval("Rezervarea nu a inceput inca")
 
     reservation.status = ReservationStatus.NO_SHOW
+    db.add(
+        Notification(
+            user_id=reservation.user_id,
+            booking_id=reservation.id,
+            type=NotificationType.NO_SHOW_RECORDED,
+        )
+    )
     db.flush()
     user_service.block_after_no_shows(db, db.get(User, reservation.user_id))
     db.commit()

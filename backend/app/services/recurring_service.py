@@ -19,6 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.clock import LOCAL_TZ, as_utc, month_bounds, now
+from app.models.lobby import Notification, NotificationType
 from app.models.reservation import ACTIVE_STATUSES, Reservation
 from app.models.resource import Resource
 from app.models.user import User, UserRole
@@ -103,6 +104,15 @@ def create_series(db: Session, user: User, data: RecurringReservationCreate) -> 
     ]
     db.add_all(reservations)
     try:
+        db.flush()
+        # un singur email de confirmare pentru toata seria (IP-18)
+        db.add(
+            Notification(
+                user_id=user.id,
+                booking_id=reservations[0].id,
+                type=NotificationType.BOOKING_CONFIRMATION,
+            )
+        )
         db.commit()
     except IntegrityError:
         db.rollback()

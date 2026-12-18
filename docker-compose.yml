@@ -26,11 +26,39 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-campus}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-campus_sports_booking}
       JWT_SECRET: ${JWT_SECRET:?Setati JWT_SECRET in .env}
       CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:8200","http://localhost:8280"]}
+      # emailurile de notificare (IP-18) ajung in Mailpit: http://localhost:8225
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      APP_URL: ${APP_URL:-http://localhost:8080}
     ports:
       - "8210:8000"
     depends_on:
       db:
         condition: service_healthy
+
+  # joburile programate (IP-62 reminder cu 2 ore inainte, trimiterea emailurilor IP-18)
+  scheduler:
+    build: ./backend
+    restart: unless-stopped
+    command: ["python", "-m", "app.jobs.scheduler"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-campus}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-campus_sports_booking}
+      JWT_SECRET: ${JWT_SECRET:?Setati JWT_SECRET in .env}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      APP_URL: ${APP_URL:-http://localhost:8080}
+    depends_on:
+      backend:
+        condition: service_started
+
+  # server SMTP de test cu inbox web, doar pentru dezvoltare
+  mailpit:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    ports:
+      - "8225:8025"
 
 volumes:
   db_data:

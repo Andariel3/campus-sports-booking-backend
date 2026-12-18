@@ -11,6 +11,16 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./campus_sports_booking.db"
     cors_origins: list[str] = ["http://localhost:8200", "http://localhost:8280"]
 
+    # notificari pe email (IP-18). Fara SMTP_HOST emailurile doar se scriu in log (dezvoltare).
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = "Campus Sports USV <no-reply@usv.ro>"
+    smtp_starttls: bool = True
+    # adresa aplicatiei din linkurile din email
+    app_url: str = "http://localhost:8080"
+
     # in .env se pune un secret adevarat, valoarea de aici e doar pentru dezvoltare
     jwt_secret: str = "dev-secret-doar-pentru-dezvoltare-locala"
     jwt_algorithm: str = "HS256"
